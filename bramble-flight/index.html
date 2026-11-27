@@ -1,0 +1,171 @@
+<!-- The game area: a 360 x 600 canvas with a night-blue fallback colour -->
+<canvas id="game" width="360" height="600" style="background:#171b45"></canvas>
+
+<script>
+    // Access the canvas and its drawing context
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+
+    // Values that change during play
+    let y = 200;            // Bramble's vertical position (higher values are lower on screen)
+    let speed = 0;          // Her vertical speed (negative values move her upwards)
+    let vineX = 360;        // The vine begins just beyond the right edge
+    let gapTop = 200;       // The point at which the opening in the vine begins
+    let score = 0;          // The number of vines successfully passed
+    let passed = false;     // Ensures each vine is counted only once
+    let playing = false;    // Remains false while the start screen is shown
+
+    // Artwork exported from Figma
+    const fairy = new Image();
+    fairy.src = 'fairy.png';
+    const background = new Image();
+    background.src = 'background.png';
+    const vine = new Image();
+    vine.src = 'vine.png';
+
+    // Lifts Bramble upwards; the first flap also begins the game
+    function flap() {
+        playing = true;
+        speed = -4.5;       // A value further from zero produces a stronger flap
+    }
+
+    // The player may use any key, a mouse click or a screen tap
+    document.addEventListener('keydown', flap);
+    canvas.addEventListener('pointerdown', flap);
+
+    // The main game loop, which updates and draws one frame at a time
+    function loop() {
+        if (playing) {
+            speed = speed + 0.18;            // Apply a gentle gravitational pull
+            if (speed > 4) speed = 4;        // Limit the falling speed to keep play fair
+            y = y + speed;
+        } else {
+            y = 200 + Math.sin(Date.now() / 300) * 8;   // Hover gently while waiting
+        }
+
+        // Prevent Bramble from falling through the floor
+        if (y > 587) {
+            y = 587;
+            speed = 0;
+        }
+
+        // Clear the previous frame and draw the night sky
+        ctx.clearRect(0, 0, 360, 600);
+        if (background.naturalWidth > 0) {
+            ctx.drawImage(background, 0, 0, 360, 600);
+        }
+
+        // Move the vine towards Bramble
+        if (playing) vineX = vineX - 2;
+
+        // When the vine leaves the screen, return it with a new random gap
+        if (vineX < -58) {
+            vineX = 360;
+            gapTop = 60 + Math.random() * 300;
+            passed = false;
+        }
+
+        // Draw the lower and upper sections of the vine
+        if (vine.naturalWidth > 0) {
+            ctx.drawImage(vine, vineX, gapTop + 170, 58, 550);
+
+            ctx.save();                      // Preserve the current drawing settings
+            ctx.translate(vineX, gapTop);
+            ctx.scale(1, -1);                // Invert the image for the upper section
+            ctx.drawImage(vine, 0, 0, 58, 550);
+            ctx.restore();                   // Restore the original settings
+        } else {
+            // Display simple green blocks if the image is unavailable
+            ctx.fillStyle = '#5aa87f';
+            ctx.fillRect(vineX, 0, 58, gapTop);
+            ctx.fillRect(vineX, gapTop + 170, 58, 430 - gapTop);
+        }
+
+        // A collision occurs when Bramble meets the vine outside the opening
+        const touchingSideways = vineX < 113 && vineX + 58 > 87;
+        const outsideGap = y - 13 < gapTop || y + 13 > gapTop + 170;
+
+        if (touchingSideways && outsideGap) {
+            // Reset the game and return to the start screen
+            y = 200;
+            speed = 0;
+            vineX = 360;
+            gapTop = 200;
+            score = 0;
+            passed = false;
+            playing = false;
+        }
+
+        // Award a point once Bramble has cleared the vine
+        if (!passed && vineX + 58 < 87) {
+            score = score + 1;
+            passed = true;
+        }
+
+        // Draw a softly pulsing glow behind Bramble, much like a firefly
+        const size = 40 + Math.sin(Date.now() / 200) * 5;
+        const glow = ctx.createRadialGradient(100, y, 2, 100, y, size);
+        glow.addColorStop(0, 'rgba(255, 211, 107, 0.45)');   // Warm light at the centre
+        glow.addColorStop(1, 'rgba(255, 211, 107, 0)');      // Fully faded at the edge
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(100, y, size, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Draw Bramble
+        ctx.fillStyle = '#ffd36b';
+        if (fairy.complete && fairy.naturalWidth > 0) {
+            ctx.drawImage(fairy, 76, y - 24, 48, 48);
+        } else {
+            // A yellow circle serves as a substitute if her image is unavailable
+            ctx.beginPath();
+            ctx.arc(100, y, 13, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        ctx.textAlign = 'center';    // Centre all text on its position
+
+        if (playing) {
+            // Show the current score during play
+            ctx.fillStyle = '#f6f0d2';
+            ctx.font = 'bold 48px Georgia';
+            ctx.fillText(score, 180, 70);
+        } else {
+            // Draw the start screen card and its golden border
+            ctx.fillStyle = 'rgba(28, 33, 72, 0.9)';
+            ctx.strokeStyle = '#ffd36b';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.roundRect(40, 260, 280, 190, 20);
+            ctx.fill();
+            ctx.stroke();
+
+            // Display the title and a brief description
+            ctx.fillStyle = '#ffd36b';
+            ctx.font = 'bold 32px Georgia';
+            ctx.fillText('Bramble Flight', 180, 308);
+
+            ctx.fillStyle = '#f6f0d2';
+            ctx.font = '16px sans-serif';
+            ctx.fillText('Fly between the thorny vines', 180, 338);
+
+            // Draw a pulsing button to draw the player's attention
+            const pulse = Math.sin(Date.now() / 250) * 3;
+            ctx.fillStyle = '#ffd36b';
+            ctx.beginPath();
+            ctx.roundRect(105 - pulse, 360 - pulse / 2, 150 + pulse * 2, 46 + pulse, 30);
+            ctx.fill();
+
+            ctx.fillStyle = '#111533';
+            ctx.font = 'bold 20px sans-serif';
+            ctx.fillText('Tap to start', 180, 390);
+
+            ctx.fillStyle = '#f6f0d2';
+            ctx.font = '13px sans-serif';
+            ctx.fillText('or press any key', 180, 432);
+        }
+    }
+
+    // Run the game loop 60 times per second
+    setInterval(loop, 1000 / 60);
+</script>
